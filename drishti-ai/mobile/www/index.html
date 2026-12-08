@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drishti</title><script src="config.js"></script>
+<style>
+:root{--bg:#000;--fg:#fff;--ac:#ffd400;--card:#141414}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:20px/1.4 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:3px solid var(--ac)}
+h1{margin:0;font-size:28px;color:var(--ac)}
+main{max-width:900px;margin:auto;padding:12px}
+video{width:100%;max-height:34vh;background:#222;border-radius:12px;object-fit:cover}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+button{font:inherit;font-weight:700;padding:18px 8px;border-radius:14px;border:3px solid var(--ac);background:var(--card);color:var(--fg);cursor:pointer}
+button:hover,button:focus-visible{background:var(--ac);color:#000;outline:4px solid #fff}
+button.on{background:var(--ac);color:#000}
+#status{font-size:26px;font-weight:700;padding:14px;border:3px solid #fff;border-radius:12px;min-height:70px}
+#log{margin:0;padding:0;list-style:none}#log li{padding:8px;border-bottom:1px solid #444}
+details{margin:10px 0;border:2px solid #555;border-radius:12px;padding:10px}
+input,select{font:inherit;padding:10px;margin:4px 0;width:100%;border-radius:8px;border:2px solid #888;background:#111;color:#fff}
+small{color:#bbb}
+</style></head><body>
+<header><h1>Drishti · दृष्टि</h1><button id="lang" aria-label="Change language">EN / हिं</button></header>
+<main>
+<video id="v" autoplay playsinline muted aria-hidden="true"></video><canvas id="c" hidden></canvas>
+<div id="grid">
+<button data-f="objects" aria-keyshortcuts="1">1 · Objects<br>वस्तुएँ</button>
+<button data-f="read" aria-keyshortcuts="2">2 · Read text<br>पढ़ो</button>
+<button data-f="currency" aria-keyshortcuts="3">3 · Currency<br>नोट</button>
+<button data-f="scene" aria-keyshortcuts="4">4 · Describe<br>वर्णन</button>
+<button id="guide" aria-keyshortcuts="5">5 · Guide mode<br>गाइड</button>
+<button id="mic" aria-keyshortcuts="6">6 · Voice<br>आवाज़</button>
+<button id="rep" aria-keyshortcuts="7">7 · Repeat<br>दोहराओ</button>
+<button id="help" aria-keyshortcuts="8">8 · Help<br>मदद</button>
+</div>
+<div id="status" role="status" aria-live="polite">Starting…</div>
+<p><small>Drishti is an experimental helper. It can be wrong and does not replace a white cane or guide dog. Distances are rough estimates.</small></p>
+<details><summary>Account &amp; settings (optional)</summary><input id="srv" placeholder="Server URL (https://...)" aria-label="Server URL">
+<input id="nm" placeholder="Name" aria-label="Name"><input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password (6+ chars)" aria-label="Password">
+<button id="reg">Register</button> <button id="log_in">Login</button>
+<label><input type="checkbox" id="sh" style="width:auto"> Save my detection history</label>
+<ul id="log"></ul></details>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const TTS=NATIVE?Capacitor.registerPlugin('TextToSpeech'):null;
+let BASE=(localStorage.srv||window.SERVER_URL||'').replace(/\/$/,''),sp=0,micOn=false;
+let lang=localStorage.lang||'en',token=localStorage.tok||'',guide=false,busy=false,speaking=false,last='',seen='',rec=null;
+const HI={person:'व्यक्ति',chair:'कुर्सी',couch:'सोफा',bed:'बिस्तर','dining table':'मेज़',door:'दरवाज़ा',bottle:'बोतल',cup:'कप',bench:'बेंच',car:'गाड़ी',bus:'बस',truck:'ट्रक',motorcycle:'मोटरसाइकिल',bicycle:'साइकिल',dog:'कुत्ता',cat:'बिल्ली',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस','cell phone':'फोन',laptop:'लैपटॉप',tv:'टीवी','traffic light':'ट्रैफिक लाइट','stop sign':'स्टॉप साइन',toilet:'शौचालय',sink:'सिंक','potted plant':'पौधा',book:'किताब',clock:'घड़ी',knife:'चाकू',scissors:'कैंची'};
+const M={
+en:{ready:'Drishti is ready. Say objects, read, currency, describe, guide, or help.',dark:'It is too dark. Turn on a light or move to a brighter place.',blur:'The picture is blurry. Hold the phone steady.',none:'I do not see anything I recognise.',left:'on your left',right:'on your right',ahead:'ahead',very:'very close',close:'close',wait:'Working on it',err:'Something went wrong. Please try again.',notext:'I could not find any readable text. Move closer and keep it steady.',nomodel:'The currency model is not installed yet.',nonote:'I could not recognise a note. Hold it flat in good light.',note:(v,c)=>`This looks like a ${v} rupee note, ${c} percent sure. Please double check.`,gon:'Guide mode on. I will tell you about things around you. Say stop to end.',goff:'Guide mode off.',help:'You can say: objects, read, currency, describe, guide, stop, repeat, Hindi or English. Keys one to eight also work.',lang:'English selected.',mic:'Microphone is listening.',nomic:'Voice commands are not supported in this browser. Use the buttons or keys one to eight.',cam:'I need camera permission to work.',and:' and ',see:'I can see ',scene:'The scene has ',logged:'Logged in as ',reg:'Registered. Welcome ',fail:'Login failed. '},
+hi:{ready:'दृष्टि तैयार है। बोलिए: वस्तु, पढ़ो, नोट, वर्णन, गाइड, या मदद।',dark:'बहुत अंधेरा है। रोशनी जलाइए या उजाले में जाइए।',blur:'तस्वीर धुंधली है। फोन स्थिर रखिए।',none:'मुझे कुछ पहचानने लायक नहीं दिखा।',left:'बाईं तरफ',right:'दाईं तरफ',ahead:'सामने',very:'बहुत पास',close:'पास',wait:'देख रहा हूँ',err:'कुछ गड़बड़ हुई। फिर कोशिश कीजिए।',notext:'कोई पढ़ने लायक लिखावट नहीं मिली। पास लाइए और स्थिर रखिए।',nomodel:'नोट पहचानने वाला मॉडल अभी इंस्टॉल नहीं है।',nonote:'नोट पहचान नहीं पाया। उसे सीधा और रोशनी में पकड़िए।',note:(v,c)=>`यह ${v} रुपये का नोट लगता है, ${c} प्रतिशत भरोसा। कृपया दोबारा जाँच लें।`,gon:'गाइड मोड चालू। मैं आसपास की चीज़ें बताऊँगा। बंद करने के लिए रुको कहिए।',goff:'गाइड मोड बंद।',help:'आप बोल सकते हैं: वस्तु, पढ़ो, नोट, वर्णन, गाइड, रुको, दोहराओ, हिंदी या इंग्लिश। एक से आठ तक की कुंजियाँ भी चलती हैं।',lang:'हिंदी चुनी गई।',mic:'माइक सुन रहा है।',nomic:'इस ब्राउज़र में आवाज़ कमांड नहीं चलते। बटन या कुंजी एक से आठ इस्तेमाल करें।',cam:'कैमरे की अनुमति चाहिए।',and:' और ',see:'मुझे दिख रहा है ',scene:'दृश्य में है ',logged:'लॉगिन हुआ: ',reg:'रजिस्टर हो गया। स्वागत ',fail:'लॉगिन नहीं हुआ। '}};
+const t=()=>M[lang];
+function say(txt,urgent=true){last=txt;$('#status').textContent=txt;
+ if(NATIVE){const L=lang==='hi'?'hi-IN':'en-IN';sp++;speaking=true;
+  (urgent?TTS.stop().catch(()=>{}):Promise.resolve()).then(()=>TTS.speak({text:txt,lang:L,rate:1,queryMode:urgent?'flush':'add'})).catch(()=>{}).finally(()=>{if(--sp<=0){sp=0;speaking=false}});return}
+ if(!('speechSynthesis' in window))return;
+ if(urgent)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang=lang==='hi'?'hi-IN':'en-IN';u.rate=1;
+ u.onstart=()=>speaking=true;u.onend=u.onerror=()=>speaking=false;speechSynthesis.speak(u)}
+function beep(f=660,d=90){try{const a=new(window.AudioContext||webkitAudioContext)(),o=a.createOscillator();o.frequency.value=f;o.connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},d)}catch(e){}}
+const v=$('#v'),cv=$('#c');
+async function cam(){try{v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:640}});}catch(e){say(t().cam)}}
+function frame(){const w=640,h=Math.round(v.videoHeight/v.videoWidth*640)||480;cv.width=w;cv.height=h;cv.getContext('2d').drawImage(v,0,0,w,h);return new Promise(r=>cv.toBlob(r,'image/jpeg',.7))}
+async function api(path,extra){const fd=new FormData();fd.append('image',await frame(),'f.jpg');const r=await fetch(BASE+'/api/'+path+(extra||''),{method:'POST',body:fd});if(!r.ok)throw 0;return r.json()}
+function lab(o){return lang==='hi'?(HI[o.label]||o.label):o.label}
+function describe(objs){const g={};objs.sort((a,b)=>(b.near==='very')-(a.near==='very'));
+ objs.forEach(o=>{if(o.near==='far'&&Object.keys(g).length>=4)return;const k=o.label+'|'+o.dir+'|'+o.near;(g[k]=g[k]||{o,n:0}).n++});
+ return Object.values(g).slice(0,5).map(({o,n})=>{const near=o.near==='far'?'':' '+t()[o.near];
+  return lang==='hi'?`${n>1?n+' ':''}${lab(o)} ${t()[o.dir]}${near}`:`${n>1?n+' '+lab(o)+'s':'a '+lab(o)} ${t()[o.dir]}${near}`})}
+async function qual(d){if(d.dark){say(t().dark);return true}if(d.blurry){say(t().blur);return true}return false}
+async function hist(f,s){if(token){const fd=new FormData();fd.append('feature',f);fd.append('summary',s);fetch(BASE+'/api/history',{method:'POST',body:fd,headers:{Authorization:token}})}}
+async function act(f,silent){if(busy)return;busy=true;if(!silent){beep();say(t().wait)}
+ try{
+  if(f==='objects'||f==='scene'||f==='guide'){const d=await api('detect');
+   if(f!=='guide'&&await qual(d))return;const p=describe(d.objects);
+   if(f==='guide'){const key=p.join('|');const urgent=d.objects.some(o=>o.near==='very');if(urgent)beep(990,200);
+    if(p.length&&key!==seen){seen=key;say(p.join(t().and),false)}return}
+   const s=p.length?(f==='scene'?t().scene:t().see)+p.join(', '):t().none;say(s);hist(f,s)}
+  else if(f==='read'){const d=await api('ocr');if(await qual(d))return;const s=d.text||t().notext;say(s);hist(f,s)}
+  else if(f==='currency'){const d=await api('currency');if(!d.model)return say(t().nomodel);
+   if(d.dark&&await qual(d))return;const n=d.notes[0];const s=n?t().note(n.label,Math.round(n.conf*100)):t().nonote;say(s);hist(f,s)}
+ }catch(e){if(!silent)say(t().err)}finally{busy=false}}
+function setGuide(on){guide=on;$('#guide').classList.toggle('on',on);seen='';say(on?t().gon:t().goff)}
+setInterval(()=>{if(guide&&!speaking)act('guide',true)},1600);
+const CMD=[[/stop|रुको|बंद|रुक/,()=>{setGuide(false);speechSynthesis.cancel()}],[/guide|गाइड/,()=>setGuide(true)],[/read|text|पढ़|पढ|लिख/,()=>act('read')],[/currency|note|money|नोट|पैसे|रुपय/,()=>act('currency')],[/describe|scene|वर्णन|बताओ|बता/,()=>act('scene')],[/object|detect|वस्तु|चीज़|चीज|क्या है/,()=>act('objects')],[/repeat|again|दोहर|फिर से/,()=>say(last)],[/help|मदद|सहायता/,()=>say(t().help)],[/hindi|हिंदी|हिन्दी/,()=>setLang('hi')],[/english|इंग्लिश|अंग्रेज/,()=>setLang('en')]];
+function setLang(l){lang=l;localStorage.lang=l;document.documentElement.lang=l;if(rec)rec.lang=l==='hi'?'hi-IN':'en-IN';say(t().lang)}
+function runCmd(s){for(const[r,f]of CMD)if(r.test(s)){f();return true}return false}
+async function nativeMic(){const SR=Capacitor.registerPlugin('SpeechRecognition');
+ if(micOn){micOn=false;$('#mic').classList.remove('on');SR.stop().catch(()=>{});return}
+ try{await SR.requestPermissions()}catch(e){}
+ micOn=true;$('#mic').classList.add('on');say(t().mic);
+ while(micOn){if(speaking){await new Promise(r=>setTimeout(r,400));continue}
+  try{const r=await SR.start({language:lang==='hi'?'hi-IN':'en-IN',maxResults:1,partialResults:false,popup:false});
+   runCmd(((r.matches||[])[0]||'').toLowerCase())}catch(e){await new Promise(r=>setTimeout(r,600))}}}
+function mic(){if(NATIVE)return nativeMic();const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return say(t().nomic);
+ if(rec){rec.onend=null;rec.stop();rec=null;$('#mic').classList.remove('on');return}
+ rec=new SR();rec.continuous=true;rec.lang=lang==='hi'?'hi-IN':'en-IN';
+ rec.onresult=e=>{if(speaking)return;const s=e.results[e.results.length-1][0].transcript.toLowerCase();for(const[r,f]of CMD)if(r.test(s)){f();break}};
+ rec.onend=()=>{if(rec)try{rec.start()}catch(e){}};rec.start();$('#mic').classList.add('on');say(t().mic)}
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>act(b.dataset.f));
+$('#guide').onclick=()=>setGuide(!guide);$('#mic').onclick=mic;$('#rep').onclick=()=>say(last);$('#help').onclick=()=>say(t().help);
+$('#lang').onclick=()=>setLang(lang==='en'?'hi':'en');
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;const k={1:'objects',2:'read',3:'currency',4:'scene'}[e.key];
+ if(k)act(k);else if(e.key==='5')setGuide(!guide);else if(e.key==='6')mic();else if(e.key==='7')say(last);else if(e.key==='8')say(t().help);else if(e.key===' '){e.preventDefault();act('objects')}else if(e.key==='Escape')setGuide(false)});
+async function auth(path,fields){const fd=new FormData();for(const k in fields)fd.append(k,fields[k]);const r=await fetch(BASE+'/api/'+path,{method:'POST',body:fd});if(!r.ok){say(t().fail);return}
+ const d=await r.json();token=d.token;localStorage.tok=token;if(d.language&&d.language!==lang)setLang(d.language);$('#sh').checked=!!d.save_history;say((path==='login'?t().logged:t().reg)+d.name)}
+$('#reg').onclick=()=>auth('register',{name:$('#nm').value,email:$('#em').value,password:$('#pw').value});
+$('#log_in').onclick=()=>auth('login',{email:$('#em').value,password:$('#pw').value});
+$('#sh').onchange=async()=>{const fd=new FormData();fd.append('language',lang);fd.append('save_history',$('#sh').checked);await fetch(BASE+'/api/settings',{method:'POST',body:fd,headers:{Authorization:token}});
+ if(token&&$('#sh').checked){const h=await(await fetch(BASE+'/api/history',{headers:{Authorization:token}})).json();$('#log').innerHTML=h.map(x=>`<li>${x.feature}: ${x.summary.replace(/</g,'&lt;')}</li>`).join('')}};
+$('#srv').value=localStorage.srv||'';$('#srv').onchange=()=>{localStorage.srv=$('#srv').value.trim();BASE=localStorage.srv.replace(/\/$/,'')};
+cam().then(()=>{document.documentElement.lang=lang;say(t().ready)});
+if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script></body></html>

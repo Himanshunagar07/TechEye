@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+ultralytics
+opencv-python-headless
+rapidocr-onnxruntime
+pillow
+numpy
+sqlalchemy
+psycopg2-binary
