@@ -3,7 +3,7 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults: {run: {working-directory: mobile}}
+    defaults: {run: {working-directory: drishti-ai/mobile}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
