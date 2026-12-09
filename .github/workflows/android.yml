@@ -16,4 +16,4 @@ jobs:
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with: {name: drishti-apk, path: mobile/android/app/build/outputs/apk/debug/app-debug.apk}
+        with: {name: drishti-apk, path: drishti-ai/mobile/android/app/build/outputs/apk/debug/app-debug.apk}
