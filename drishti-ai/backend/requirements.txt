@@ -8,3 +8,4 @@ pillow
 numpy
 sqlalchemy
 psycopg2-binary
+python-dotenv

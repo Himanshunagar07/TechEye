@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TechEye Admin</title><script src="config.js"></script>
+<style>body{font-family:system-ui;background:#020617;color:#fff;margin:0;padding:16px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #334155;padding:6px;text-align:left}th{background:#1e293b}input,button{font:inherit;padding:8px;border-radius:8px;border:1px solid #64748b}button{background:#facc15;color:#000;font-weight:700;cursor:pointer}.s{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.c{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;min-width:120px}.d{background:#ef4444;color:#fff}</style></head><body>
+<h1 style="color:#facc15">TechEye · Admin (users list)</h1>
+<input id="k" type="password" placeholder="Admin key"> <button onclick="load()">Open</button> <button onclick="csv()">Download CSV</button> <span id="m"></span>
+<div class="s" id="st"></div><div style="overflow-x:auto"><table id="t"></table></div>
+<script>
+const B=(window.SERVER_URL||'').replace(/\/$/,'');let U=[];
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H=()=>({'X-Admin-Key':document.getElementById('k').value,'ngrok-skip-browser-warning':'1'});
+async function load(){const m=document.getElementById('m');m.textContent='...';
+ try{const r=await fetch(B+'/api/admin/users',{headers:H()});const d=await r.json();if(!r.ok){m.textContent=d.detail||'Error';return}m.textContent='';U=d.users;
+ document.getElementById('st').innerHTML='<div class="c"><b>'+U.length+'</b><br>Users</div>'+Object.entries(d.features).map(([k,v])=>'<div class="c"><b>'+v+'</b><br>'+esc(k)+'</div>').join('');
+ document.getElementById('t').innerHTML='<tr><th>ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>City</th><th>Type</th><th>Joined</th><th>Results</th><th></th></tr>'+U.map(u=>'<tr><td>'+u.id+'</td><td>'+esc(u.name)+'</td><td>'+esc(u.phone)+'</td><td>'+esc(u.email)+'</td><td>'+esc(u.city)+'</td><td>'+esc(u.user_type)+'</td><td>'+esc(u.joined.slice(0,16).replace('T',' '))+'</td><td>'+u.results+'</td><td><button class="d" onclick="del('+u.id+')">Delete</button></td></tr>').join('')}catch(e){m.textContent='Server not reachable'}}
+async function del(id){if(!confirm('Delete user '+id+' and their saved results?'))return;await fetch(B+'/api/admin/users/'+id,{method:'DELETE',headers:H()});load()}
+function csv(){const q=x=>'"'+String(x).replace(/"/g,'""')+'"';const rows=[['id','name','phone','email','city','type','joined','results'],...U.map(u=>[u.id,u.name,u.phone,u.email,u.city,u.user_type,u.joined,u.results])];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='techeye-users.csv';a.click()}
+</script></body></html>
